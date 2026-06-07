@@ -1,0 +1,356 @@
+-- Servicios necesarios
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+
+local Player = Players.LocalPlayer
+local Character = Player.Character or Player.CharacterAdded:Wait()
+local Humanoid = Character:WaitForChild("Humanoid")
+
+-- 🎨 Configuración visual
+local HubColor = Color3.new(0.1, 0.1, 0.1) -- Negro del fondo
+local ColorInactivo = Color3.new(0, 0.8, 0) -- Verde (desactivado)
+local ColorActivo = Color3.new(0.8, 0, 0) -- Rojo (activado)
+local ColorMover = Color3.new(0, 0.5, 1) -- Azul del botón HUB
+
+-- 🏠 Crear la interfaz principal
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "MiHackPersonalizado"
+ScreenGui.Parent = Player:WaitForChild("PlayerGui")
+ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+
+-- 📦 Contenedor principal (rectángulo alto como un palo)
+local MainFrame = Instance.new("Frame")
+MainFrame.Name = "MenuPrincipal"
+MainFrame.Size = UDim2.new(0, 120, 0, 450) -- Ancho pequeño, alto grande
+MainFrame.Position = UDim2.new(0.02, 0, 0.2, 0)
+MainFrame.BackgroundColor3 = HubColor
+MainFrame.BorderSizePixel = 2
+MainFrame.BorderColor3 = Color3.new(0.2, 0.2, 0.2)
+MainFrame.Visible = true
+MainFrame.Parent = ScreenGui
+
+-- 🎚️ Botón para mover y ocultar/mostrar (HUB)
+local BotonMover = Instance.new("TextButton")
+BotonMover.Name = "BotonHUB"
+BotonMover.Size = UDim2.new(0, 120, 0, 30)
+BotonMover.Position = UDim2.new(0, 0, 0, -30) -- Arriba del menú
+BotonMover.BackgroundColor3 = ColorMover
+BotonMover.Text = "HUB"
+BotonMover.TextColor3 = Color3.new(1, 1, 1)
+BotonMover.Font = Enum.Font.GothamBold
+BotonMover.TextSize = 14
+BotonMover.Parent = MainFrame
+
+-- 📋 Variables de estado
+local Estado = {
+    Invisible = false,
+    Speed = false,
+    Fly = false,
+    EspPlayers = false,
+    Noclip = false,
+    InfiniteJump = false,
+    PowerJump = false,
+    Velocidad = 16, -- Velocidad normal por defecto
+    VelocidadVuelo = 50,
+    FuerzaSalto = 50,
+    MenuOculto = false,
+    Arrastrando = false,
+    InicioPosicion = nil,
+    InicioMousePos = nil
+}
+
+-- 🧩 Función para crear botones con barra deslizante
+local function CrearBotonConBarra(nombre, posicionY, tieneBarra)
+    local Boton = Instance.new("TextButton")
+    Boton.Name = "Boton"..nombre
+    Boton.Size = UDim2.new(0, 110, 0, 50)
+    Boton.Position = UDim2.new(0, 5, 0, posicionY)
+    Boton.BackgroundColor3 = ColorInactivo
+    Boton.Text = nombre
+    Boton.TextColor3 = Color3.new(1, 1, 1)
+    Boton.Font = Enum.Font.GothamBold
+    Boton.TextSize = 12
+    Boton.AutoButtonColor = false
+    Boton.Parent = MainFrame
+
+    -- Barra deslizante (solo si corresponde)
+    local Barra, ValorTexto
+    if tieneBarra then
+        Barra = Instance.new("Frame")
+        Barra.Name = "BarraControl"
+        Barra.Size = UDim2.new(0, 100, 0, 8)
+        Barra.Position = UDim2.new(0, 5, 0, 35)
+        Barra.BackgroundColor3 = Color3.new(0.3, 0.3, 0.3)
+        Barra.BorderSizePixel = 0
+        Barra.Parent = Boton
+
+        local RellenoBarra = Instance.new("Frame")
+        RellenoBarra.Name = "Relleno"
+        RellenoBarra.Size = UDim2.new(0.5, 0, 1, 0) -- Empieza en 50%
+        RellenoBarra.Position = UDim2.new(0, 0, 0, 0)
+        RellenoBarra.BackgroundColor3 = Color3.new(1, 1, 1)
+        RellenoBarra.BorderSizePixel = 0
+        RellenoBarra.Parent = Barra
+
+        ValorTexto = Instance.new("TextLabel")
+        ValorTexto.Name = "Valor"
+        ValorTexto.Size = UDim2.new(0, 20, 0, 12)
+        ValorTexto.Position = UDim2.new(1, 5, 0, -2)
+        ValorTexto.BackgroundTransparency = 1
+        ValorTexto.TextColor3 = Color3.new(1, 1, 1)
+        ValorTexto.Font = Enum.Font.Gotham
+        ValorTexto.TextSize = 10
+        ValorTexto.Text = "50"
+        ValorTexto.Parent = Barra
+
+        -- Evento para cambiar valor de la barra
+        local Cambiando = false
+        Barra.InputBegan:Connect(function(input)
+            if input.UserInputType == Enum.UserInputType.MouseButton1 then
+                Cambiando = true
+                local actualizar
+                actualizar = RunService.RenderStepped:Connect(function()
+                    if Cambiando then
+                        local posicionX = math.clamp(UserInputService:GetMouseLocation().X - Barra.AbsolutePosition.X, 0, Barra.AbsoluteSize.X)
+                        local porcentaje = posicionX / Barra.AbsoluteSize.X
+                        RellenoBarra.Size = UDim2.new(porcentaje, 0, 1, 0)
+                        local valorFinal = math.floor(porcentaje * 100)
+                        ValorTexto.Text = tostring(valorFinal)
+                        -- Guardar valor según el botón
+                        if nombre == "Speed" then Estado.Velocidad = 16 + (valorFinal * 3) end
+                        if nombre == "Fly" then Estado.VelocidadVuelo = valorFinal * 2 end
+                        if nombre == "PowerJump" then Estado.FuerzaSalto = valorFinal end
+                    else
+                        actualizar:Disconnect()
+                    end
+                end)
+                input.InputEnded:Connect(function() Cambiando = false end)
+            end
+        end)
+    end
+
+    -- 📌 Botón extra al dejar presionado
+    local BotonExtra = Instance.new("TextButton")
+    BotonExtra.Name = "BotonExtra"
+    BotonExtra.Size = UDim2.new(0, 110, 0, 25)
+    BotonExtra.Position = UDim2.new(1, 5, 0, 0)
+    BotonExtra.BackgroundColor3 = Color3.new(0.2, 0.2, 0.2)
+    BotonExtra.Text = "Fijar/Esconder"
+    BotonExtra.TextColor3 = Color3.new(1, 1, 1)
+    BotonExtra.Font = Enum.Font.Gotham
+    BotonExtra.TextSize = 10
+    BotonExtra.Visible = false
+    BotonExtra.AutoButtonColor = false
+    BotonExtra.Parent = Boton
+
+    -- Evento para mostrar botón extra al mantener presionado
+    local TiempoPresionado = 0
+    local ContadorPresion
+    Boton.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 then
+            TiempoPresionado = 0
+            ContadorPresion = RunService.Heartbeat:Connect(function(delta)
+                TiempoPresionado += delta
+                if TiempoPresionado >= 0.3 then -- Medio segundo presionado
+                    BotonExtra.Visible = true
+                    TweenService:Create(BotonExtra, TweenInfo.new(0.2), {Position = UDim2.new(1, 5, 0, 25)}):Play()
+                end
+            end)
+        end
+    end)
+
+    Boton.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 then
+            if ContadorPresion then ContadorPresion:Disconnect() end
+            if TiempoPresionado < 0.3 then -- Si fue clic normal
+                -- Cambiar estado
+                local estadoActual = Estado[nombre]
+                Estado[nombre] = not estadoActual
+                Boton.BackgroundColor3 = Estado[nombre] and ColorActivo or ColorInactivo
+            end
+        end
+    end)
+
+    -- Acción del botón extra
+    BotonExtra.MouseButton1Click:Connect(function()
+        Boton.Visible = false
+    end)
+
+    return Boton
+end
+
+-- 🛠️ Crear los 7 botones
+local Boton1 = CrearBotonConBarra("Invisible", 5, false)
+local Boton2 = CrearBotonConBarra("Speed", 60, true)
+local Boton3 = CrearBotonConBarra("Fly", 120, true)
+local Boton4 = CrearBotonConBarra("EspPlayers", 180, false)
+local Boton5 = CrearBotonConBarra("Noclip", 240, false)
+local Boton6 = CrearBotonConBarra("InfiniteJump", 300, false)
+local Boton7 = CrearBotonConBarra("PowerJump", 360, true)
+
+-- 🧠 Lógica de las funciones
+-- Invisible
+RunService.Heartbeat:Connect(function()
+    if Estado.Invisible and Character and Humanoid then
+        for _, parte in pairs(Character:GetChildren()) do
+            if parte:IsA("BasePart") then
+                parte.Transparency = 1
+                parte.CanCollide = false
+            end
+        end
+        Humanoid.DisplayName = ""
+        Humanoid.Head:FindFirstChildOfClass("Decal").Transparency = 1
+    elseif not Estado.Invisible and Character and Humanoid then
+        for _, parte in pairs(Character:GetChildren()) do
+            if parte:IsA("BasePart") then
+                parte.Transparency = 0
+                parte.CanCollide = true
+            end
+        end
+        Humanoid.DisplayName = Player.Name
+        if Humanoid.Head and Humanoid.Head:FindFirstChildOfClass("Decal") then
+            Humanoid.Head:FindFirstChildOfClass("Decal").Transparency = 0
+        end
+    end
+end)
+
+-- Velocidad
+RunService.Heartbeat:Connect(function()
+    if Estado.Speed and Humanoid then
+        Humanoid.WalkSpeed = Estado.Velocidad
+    elseif Humanoid and not Estado.Speed then
+        Humanoid.WalkSpeed = 16 -- Velocidad normal
+    end
+end)
+
+-- Volar
+local Volando = false
+local DireccionVuelo = Vector3.new()
+RunService.RenderStepped:Connect(function()
+    if Estado.Fly and Character and Humanoid then
+        if not Volando then
+            Humanoid.PlatformStand = true
+            Volando = true
+        end
+        local Camara = workspace.CurrentCamera
+        DireccionVuelo = Vector3.new()
+
+        if UserInputService:IsKeyDown(Enum.KeyCode.W) then DireccionVuelo += Camara.CFrame.LookVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.S) then DireccionVuelo -= Camara.CFrame.LookVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.A) then DireccionVuelo -= Camara.CFrame.RightVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.D) then DireccionVuelo += Camara.CFrame.RightVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.Space) then DireccionVuelo += Vector3.new(0, 1, 0) end
+        if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then DireccionVuelo -= Vector3.new(0, 1, 0) end
+
+        DireccionVuelo = DireccionVuelo.Unit * Estado.VelocidadVuelo
+        Character:SetPrimaryPartCFrame(CFrame.new(Character.PrimaryPart.Position + DireccionVuelo * 0.03))
+    elseif not Estado.Fly and Volando then
+        Humanoid.PlatformStand = false
+        Volando = false
+    end
+end)
+
+-- ESP Jugadores
+local JugadoresDibujados = {}
+RunService.RenderStepped:Connect(function()
+    if Estado.EspPlayers then
+        for _, jugador in pairs(Players:GetPlayers()) do
+            if jugador ~= Player and jugador.Character and jugador.Character:FindFirstChild("HumanoidRootPart") then
+                local parte = jugador.Character.HumanoidRootPart
+                if not JugadoresDibujados[jugador] then
+                    local Marco = Instance.new("BoxHandleAdornment")
+                    Marco.Name = "ESP_Jugador"
+                    Marco.Size = Vector3.new(4, 6, 4)
+                    Marco.Color3 = Color3.new(0, 1, 0) -- Verde transparente
+                    Marco.Transparency = 0.3
+                    Marco.AlwaysOnTop = true
+                    Marco.Adornee = parte
+                    Marco.Parent = parte
+                    JugadoresDibujados[jugador] = Marco
+                end
+            end
+        end
+    else
+        for _, dibujo in pairs(JugadoresDibujados) do
+            dibujo:Destroy()
+        end
+        JugadoresDibujados = {}
+    end
+end)
+
+-- Noclip
+RunService.Stepped:Connect(function()
+    if Estado.Noclip and Character then
+        for _, parte in pairs(Character:GetDescendants()) do
+            if parte:IsA("BasePart") then
+                parte.CanCollide = false
+            end
+        end
+    end
+end)
+
+-- Salto Infinito
+UserInputService.JumpRequest:Connect(function()
+    if Estado.InfiniteJump and Humanoid then
+        Humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
+    end
+end)
+
+-- Salto Potente
+RunService.Heartbeat:Connect(function()
+    if Estado.PowerJump and Humanoid then
+        Humanoid.JumpPower = Estado.FuerzaSalto
+    elseif Humanoid and not Estado.PowerJump then
+        Humanoid.JumpPower = 50 -- Salto normal
+    end
+end)
+
+-- 🖱️ Mover y Ocultar/Mostrar el menú
+-- Arrastrar el menú
+BotonMover.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 then
+        Estado.Arrastrando = true
+        Estado.InicioPosicion = MainFrame.Position
+        Estado.InicioMousePos = UserInputService:GetMouseLocation()
+    end
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+    if Estado.Arrastrando and input.UserInputType == Enum.UserInputType.MouseMovement then
+        local cambio = UserInputService:GetMouseLocation() - Estado.InicioMousePos
+        MainFrame.Position = UDim2.new(
+            Estado.InicioPosicion.X.Scale,
+            Estado.InicioPosicion.X.Offset + cambio.X,
+            Estado.InicioPosicion.Y.Scale,
+            Estado.InicioPosicion.Y.Offset + cambio.Y
+        )
+    end
+end)
+
+UserInputService.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 then
+        Estado.Arrastrando = false
+    end
+end)
+
+-- Ocultar/Mostrar al hacer clic en HUB
+BotonMover.MouseButton1Click:Connect(function()
+    Estado.MenuOculto = not Estado.MenuOculto
+    for _, hijo in pairs(MainFrame:GetChildren()) do
+        if hijo ~= BotonMover then
+            hijo.Visible = not Estado.MenuOculto
+        end
+    end
+end)
+
+-- 🔄 Actualizar personaje si se regenera
+Player.CharacterAdded:Connect(function(nuevoPersonaje)
+    Character = nuevoPersonaje
+    Humanoid = nuevoPersonaje:WaitForChild("Humanoid")
+    -- Reiniciar estados que dependen del personaje
+    Estado.Invisible = false
+    Estado.Fly = false
+    Estado.Noclip = false
+end)
